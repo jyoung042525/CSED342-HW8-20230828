@@ -54,7 +54,10 @@ class CausalSelfAttention(nn.Module):
         # True means the query may attend to the key position.
         mask = self.causal_mask[:, :, :length, :length]
         # Copy your implementation of 2a from model.py or implement an alternative.
-        raise NotImplementedError("Implement attention for Problem 3")
+        scores = (q @ k.transpose(-2, -1)) / math.sqrt(self.head_dim)
+        scores = scores.masked_fill(~mask, float("-inf"))
+        weights = self.attn_dropout(F.softmax(scores, dim=-1))
+        out = weights @ v
         out = out.transpose(1, 2).reshape(batch_size, length, embedding_size)
         return self.resid_dropout(self.c_proj(out))
 
@@ -82,7 +85,9 @@ class Block(nn.Module):
     def forward(self, x):
         """Transformer block."""
         # Copy your implementation of 2b from model.py or implement an alternative.
-        raise NotImplementedError("Implement Transformer block for Problem 3")
+        x = x + self.attn(self.ln_1(x))
+        x = x + self.mlp(self.ln_2(x))
+        return x
 
 
 class GPT(nn.Module):
@@ -93,6 +98,7 @@ class GPT(nn.Module):
         self.wpe = nn.Embedding(config.block_size, config.n_embd)
         self.drop = nn.Dropout(config.dropout)
         self.blocks = nn.ModuleList([Block(config) for _ in range(config.n_layer)])
+        self.ln_f = nn.LayerNorm(config.n_embd, eps=1e-5)
         # Unembedding: map each embedding to scores for the vocabulary.
         self.lm_head = nn.Linear(config.n_embd, config.vocab_size, bias=False)
         self.apply(self._init_weights)
@@ -117,7 +123,10 @@ class GPT(nn.Module):
         token_embeddings = self.wte(idx)
         position_embeddings = self.wpe(positions)
         # Copy your implementation of 2c from model.py or implement an alternative.
-        raise NotImplementedError("Implement GPT forward for Problem 3")
+        x = self.drop(token_embeddings + position_embeddings)
+        for block in self.blocks:
+            x = block(x)
+        return self.lm_head(self.ln_f(x))
 
     def num_parameters(self):
         return sum(parameter.numel() for parameter in self.parameters())
@@ -131,7 +140,7 @@ def causal_lm_loss(logits, targets):
     scores = logits.reshape(-1, logits.shape[-1])
     correct_tokens = targets.reshape(-1)
     # Copy your implementation of 2d from model.py or implement an alternative.
-    raise NotImplementedError("Implement next-token loss for Problem 3")
+    return F.cross_entropy(scores, correct_tokens)
 
 
 def train_step(model, optimizer, x, y, grad_clip=1.0):
@@ -169,7 +178,9 @@ def generate(model, idx, max_new_tokens, temperature=0.0, top_k=None, generator=
         for _ in range(max_new_tokens):
             context = idx[:, -model.config.block_size:]
             # Copy your implementation of 2e from model.py or implement an alternative.
-            raise NotImplementedError("Implement text generation for Problem 3")
+            logits = model(context)
+            next_token = select_next_token(logits[:, -1, :], temperature, top_k, generator)
+            idx = torch.cat([idx, next_token], dim=1)
         return idx
     finally:
         model.train(was_training)
